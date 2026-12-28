@@ -1,0 +1,12 @@
+{
+  "appId": "com.bodycam.protocol",
+  "appName": "BODYCAM",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#000000"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

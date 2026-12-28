@@ -1,0 +1,19 @@
+{
+  "name": "bodycam-fps",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BODYCAM — реалистичный FPS с bodycam-эффектами. APK собирается через GitHub Actions.",
+  "scripts": {
+    "build": "node build.mjs",
+    "android:add": "cap add android",
+    "android:sync": "cap sync android",
+    "android:open": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

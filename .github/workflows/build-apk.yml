@@ -1,0 +1,74 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Сборка BODYCAM APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Установить platform 34 + build-tools
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" > /dev/null
+
+      - name: npm install
+        run: npm install --no-audit --no-fund
+
+      - name: Собрать игру (www/index.html)
+        run: node build.mjs
+
+      - name: Создать Android-проект (Capacitor)
+        run: npx cap add android
+
+      - name: Синхронизировать ассеты
+        run: npx cap sync android
+
+      - name: Патч Android (fullscreen, landscape, иконки, вибрация)
+        run: node scripts/patch-android.mjs
+
+      - name: Gradle assembleDebug
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Загрузить APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BODYCAM-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Итог
+        run: |
+          echo "## ✅ APK собран" >> $GITHUB_STEP_SUMMARY
+          echo "Скачай **BODYCAM-APK** в разделе Artifacts этого запуска." >> $GITHUB_STEP_SUMMARY
+          echo "Установка: Разреши установку из неизвестных источников и открой .apk на телефоне." >> $GITHUB_STEP_SUMMARY

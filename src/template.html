@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>BODYCAM // ПРОТОКОЛ ЗАЧИСТКА</title>
+<style>
+:root{
+  --red:#ff3b30; --cyan:#8fd8ff; --cyan-dim:rgba(143,216,255,.25);
+  --bg:#05070b; --panel:rgba(8,12,18,.86); --txt:#cfe9ff; --dim:#6d8296;
+  --mono:ui-monospace,'Cascadia Mono','Roboto Mono',Consolas,'Courier New',monospace;
+  --sans:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --sp:8px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none;overscroll-behavior:none;
+  user-select:none;-webkit-user-select:none;font-family:var(--sans);color:var(--txt)}
+.hidden{display:none!important}
+canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;cursor:crosshair}
+body.locked canvas#game{cursor:none}
+button{font-family:var(--mono);cursor:pointer}
+/* ---------- HUD / OSD ---------- */
+#hud{position:fixed;inset:0;z-index:5;pointer-events:none;font-family:var(--mono)}
+#scanlines{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px);opacity:.14}
+#css-grain{position:absolute;inset:-40px;opacity:0;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");animation:grainJit .32s steps(3) infinite}
+body.no-post #css-grain{opacity:.07}
+@keyframes grainJit{0%{transform:translate(0,0)}33%{transform:translate(-14px,9px)}66%{transform:translate(11px,-13px)}100%{transform:translate(0,0)}}
+#dmg-vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 48%,rgba(255,18,8,.62) 100%);opacity:0}
+#lowhp-vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 52%,rgba(200,10,5,.5) 100%);opacity:0}
+#lowhp-vignette.on{animation:lowPulse 1s ease-in-out infinite}
+@keyframes lowPulse{0%,100%{opacity:.12}50%{opacity:.55}}
+.osd{position:absolute;font-size:13px;letter-spacing:.12em;color:#d8f4ff;text-shadow:0 0 6px rgba(143,216,255,.55),0 1px 2px #000}
+.osd-tl{top:calc(12px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left))}
+.osd-tr{top:calc(12px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));text-align:right}
+.osd-sub{font-size:11px;margin-top:3px;color:#a9cfe2}
+.osd-dim{color:var(--dim)}
+#rec-dot{color:var(--red);animation:recBlink 1.2s steps(2) infinite;text-shadow:0 0 8px var(--red)}
+@keyframes recBlink{0%{opacity:1}50%{opacity:.15}}
+#wave-hud{position:absolute;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:14px;letter-spacing:.2em;color:#ffd166;text-shadow:0 0 8px rgba(255,209,102,.4),0 1px 2px #000}
+#score-hud{position:absolute;top:calc(36px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:.25em;color:#a9cfe2}
+#killfeed{position:absolute;top:22%;right:calc(14px + env(safe-area-inset-right));text-align:right;font-size:12px}
+#killfeed div{margin-bottom:5px;padding:3px 8px;background:rgba(5,10,16,.55);border-right:2px solid var(--red);color:#e8f6ff;letter-spacing:.06em;animation:kfIn .18s ease-out;transition:opacity .5s}
+#killfeed div.hs{border-right-color:#ffd166;color:#ffd166}
+@keyframes kfIn{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+#crosshair{position:absolute;inset:0}
+#crosshair i{position:absolute;background:#d8f4ff;opacity:.92;box-shadow:0 0 3px #000;transition:opacity .15s}
+.ch-t{left:calc(50% - 1px);top:calc(50% - var(--sp) - 12px);width:2px;height:10px}
+.ch-b{left:calc(50% - 1px);top:calc(50% + var(--sp) + 2px);width:2px;height:10px}
+.ch-l{top:calc(50% - 1px);left:calc(50% - var(--sp) - 12px);width:10px;height:2px}
+.ch-r{top:calc(50% - 1px);left:calc(50% + var(--sp) + 2px);width:10px;height:2px}
+.ch-dot{position:absolute;left:calc(50% - 1px);top:calc(50% - 1px);width:2px;height:2px;background:#d8f4ff;box-shadow:0 0 3px #000}
+#crosshair.ads i{opacity:0}
+#hitmarker{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .16s}
+#hitmarker.show{opacity:1;transition:none}
+#hitmarker i{position:absolute;width:2px;height:9px;background:#fff;box-shadow:0 0 4px #000}
+#hitmarker.kill i{background:var(--red)}
+#hitmarker.hs i{background:#ffd166}
+#hitmarker i:nth-child(1){transform:translate(-8px,-13px) rotate(-45deg)}
+#hitmarker i:nth-child(2){transform:translate(6px,-13px) rotate(45deg)}
+#hitmarker i:nth-child(3){transform:translate(-8px,4px) rotate(45deg)}
+#hitmarker i:nth-child(4){transform:translate(6px,4px) rotate(-45deg)}
+#dmg-ring{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;opacity:0;transition:opacity .4s}
+#dmg-ring svg{width:100%;height:100%}
+#banner{position:absolute;left:0;right:0;top:26%;text-align:center;opacity:0}
+#banner.pop{animation:bannerPop 2.5s ease-out forwards}
+#banner-title{font-size:clamp(30px,6vw,58px);letter-spacing:.3em;color:#ffd166;text-shadow:0 0 22px rgba(255,209,102,.5),0 2px 4px #000}
+#banner-sub{font-size:14px;letter-spacing:.4em;color:#a9cfe2;margin-top:8px}
+#banner.red #banner-title{color:var(--red);text-shadow:0 0 22px rgba(255,59,48,.6),0 2px 4px #000}
+@keyframes bannerPop{0%{opacity:0;transform:scale(1.25)}12%{opacity:1;transform:scale(1)}78%{opacity:1}100%{opacity:0;transform:scale(.98)}}
+#toast{position:absolute;left:50%;bottom:23%;transform:translateX(-50%);font-size:13px;letter-spacing:.18em;color:#d8f4ff;background:rgba(5,10,16,.6);padding:6px 14px;border:1px solid var(--cyan-dim);opacity:0;transition:opacity .3s;white-space:nowrap}
+#hud-bl{position:absolute;left:calc(14px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:210px}
+.bar-row{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11px}
+.bar-label{width:34px;color:#a9cfe2;letter-spacing:.1em}
+.bar{flex:1;height:9px;background:rgba(10,18,26,.7);border:1px solid rgba(143,216,255,.28)}
+.bar-fill{height:100%;width:100%;background:#d7e6f2;transition:width .15s}
+#hp-bar.low{background:var(--red)}
+#armor-bar{background:#6fb3ff}
+#stam-row .bar{height:4px}
+#stam-bar{background:#ffd166}
+.bar-num{width:30px;text-align:right;color:#d8f4ff}
+#hud-br{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));text-align:right}
+#weapon-name{font-size:13px;letter-spacing:.22em;color:#a9cfe2}
+#ammo{font-size:38px;color:#e8f6ff;text-shadow:0 0 10px rgba(143,216,255,.35),0 2px 3px #000;line-height:1.05}
+#ammo.low #ammo-mag{color:var(--red)}
+.ammo-sep{color:var(--dim);font-size:22px;margin:0 4px}
+#ammo-res{font-size:22px;color:#a9cfe2}
+#fire-mode{font-size:10px;letter-spacing:.24em;color:var(--dim)}
+#nade-row{font-size:11px;letter-spacing:.14em;color:#a9cfe2;margin-top:6px}
+#flash-state.on{color:#ffd166}
+#minimap{position:absolute;top:calc(78px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));width:140px;height:140px;border:1px solid rgba(143,216,255,.3);background:rgba(3,8,13,.62);opacity:.9}
+#hint-bar{position:absolute;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);font-size:11px;letter-spacing:.1em;color:var(--dim);white-space:nowrap;transition:opacity 1s}
+/* ---------- TOUCH UI ---------- */
+#touch-ui{position:fixed;inset:0;z-index:8;pointer-events:none;font-family:var(--mono)}
+#joy-zone{position:absolute;left:0;bottom:0;width:46%;height:68%;pointer-events:auto}
+#look-zone{position:absolute;right:0;top:0;width:54%;height:100%;pointer-events:auto}
+#joy-base{position:absolute;width:116px;height:116px;border-radius:50%;border:1.5px solid rgba(143,216,255,.4);background:rgba(10,16,24,.3);display:none}
+#joy-knob{position:absolute;left:32px;top:32px;width:52px;height:52px;border-radius:50%;background:rgba(143,216,255,.28);border:1.5px solid rgba(143,216,255,.6)}
+.tbtn{position:absolute;pointer-events:auto;border-radius:50%;border:1.5px solid rgba(143,216,255,.45);background:rgba(10,16,24,.45);color:#cfe9ff;font-size:10px;letter-spacing:.06em;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.15;padding:4px}
+.tbtn:active,.tbtn.active{background:rgba(255,59,48,.4);border-color:var(--red)}
+#btn-fire{right:calc(20px + env(safe-area-inset-right));bottom:calc(66px + env(safe-area-inset-bottom));width:94px;height:94px;font-size:13px;border-color:rgba(255,59,48,.65);background:rgba(255,59,48,.16)}
+#btn-ads{right:calc(132px + env(safe-area-inset-right));bottom:calc(140px + env(safe-area-inset-bottom));width:62px;height:62px}
+#btn-reload{right:calc(34px + env(safe-area-inset-right));bottom:calc(182px + env(safe-area-inset-bottom));width:56px;height:56px}
+#btn-jump{right:calc(132px + env(safe-area-inset-right));bottom:calc(34px + env(safe-area-inset-bottom));width:56px;height:56px}
+#btn-nade{right:calc(212px + env(safe-area-inset-right));bottom:calc(80px + env(safe-area-inset-bottom));width:52px;height:52px}
+#btn-weap{right:calc(206px + env(safe-area-inset-right));bottom:calc(156px + env(safe-area-inset-bottom));width:52px;height:52px}
+#btn-crouch{left:calc(18px + env(safe-area-inset-left));bottom:calc(212px + env(safe-area-inset-bottom));width:56px;height:56px}
+#btn-flash{left:calc(88px + env(safe-area-inset-left));bottom:calc(238px + env(safe-area-inset-bottom));width:52px;height:52px}
+#btn-pause{top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:44px;height:44px;font-size:14px}
+body.touch .osd-tr{right:calc(64px + env(safe-area-inset-right))}
+body.touch #minimap{top:calc(64px + env(safe-area-inset-top));width:110px;height:110px}
+body.touch #hud-bl{width:170px;bottom:calc(280px + env(safe-area-inset-bottom))}
+body.touch #hud-br{bottom:calc(250px + env(safe-area-inset-bottom))}
+body.touch #hint-bar{display:none}
+/* ---------- MENUS ---------- */
+#menu-root{position:fixed;inset:0;z-index:20}
+.screen{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(3,6,10,.45);backdrop-filter:blur(7px) brightness(.8);-webkit-backdrop-filter:blur(7px) brightness(.8);animation:scrIn .25s ease-out;padding:16px}
+@keyframes scrIn{from{opacity:0}to{opacity:1}}
+.menu-panel{width:min(720px,94vw);max-height:92vh;overflow:auto;background:linear-gradient(160deg,rgba(10,15,22,.92),rgba(6,9,14,.94));border:1px solid var(--cyan-dim);box-shadow:0 0 60px rgba(0,0,0,.8),inset 0 0 40px rgba(143,216,255,.03);padding:clamp(18px,4vw,40px);position:relative}
+.menu-panel::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--red),transparent);opacity:.7}
+.title-glitch{font-family:var(--mono);font-size:clamp(42px,9vw,88px);font-weight:700;letter-spacing:.1em;color:#e8f6ff;position:relative;text-shadow:0 0 30px rgba(143,216,255,.35);line-height:1}
+.title-glitch::before,.title-glitch::after{content:attr(data-text);position:absolute;inset:0;overflow:hidden}
+.title-glitch::before{color:var(--red);animation:glA 3.1s infinite steps(1);opacity:.75}
+.title-glitch::after{color:var(--cyan);animation:glB 2.7s infinite steps(1);opacity:.75}
+@keyframes glA{0%,93%{clip-path:inset(0 0 100% 0);transform:none}94%{clip-path:inset(12% 0 62% 0);transform:translate(-3px,1px)}96%{clip-path:inset(58% 0 18% 0);transform:translate(3px,-1px)}98%{clip-path:inset(30% 0 48% 0);transform:translate(-2px,0)}100%{clip-path:inset(0 0 100% 0)}}
+@keyframes glB{0%,91%{clip-path:inset(0 0 100% 0);transform:none}92%{clip-path:inset(64% 0 8% 0);transform:translate(3px,1px)}95%{clip-path:inset(8% 0 74% 0);transform:translate(-3px,-1px)}97%{clip-path:inset(42% 0 36% 0);transform:translate(2px,0)}100%{clip-path:inset(0 0 100% 0)}}
+.subtitle{font-family:var(--mono);font-size:clamp(12px,2.4vw,17px);letter-spacing:.55em;color:var(--red);margin:10px 0 18px;text-shadow:0 0 12px rgba(255,59,48,.5)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.chips span{font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:#a9cfe2;border:1px solid rgba(143,216,255,.22);padding:4px 9px;background:rgba(143,216,255,.05)}
+.menu-btns{display:flex;flex-direction:column;gap:10px}
+.mbtn{display:block;width:100%;padding:15px 18px;text-align:left;font-size:14px;letter-spacing:.22em;color:var(--txt);background:rgba(143,216,255,.05);border:1px solid rgba(143,216,255,.28);transition:all .15s}
+.mbtn:hover{background:rgba(255,59,48,.12);border-color:var(--red);transform:translateX(5px);color:#fff}
+.mbtn:active{transform:translateX(5px) scale(.985)}
+.mbtn.primary{border-color:rgba(255,59,48,.6);background:rgba(255,59,48,.12);color:#ffe3e0}
+.mbtn.primary:hover{background:rgba(255,59,48,.25)}
+.menu-foot{margin-top:22px;font-family:var(--mono);font-size:9px;letter-spacing:.22em;color:var(--dim)}
+.panel-title{font-family:var(--mono);font-size:20px;letter-spacing:.3em;color:#e8f6ff;margin-bottom:18px;border-bottom:1px solid rgba(143,216,255,.18);padding-bottom:12px}
+.panel-title em{color:var(--red);font-style:normal}
+.back-row{margin-top:18px;display:flex;gap:10px}
+.back-row .mbtn{text-align:center;padding:13px}
+/* loadout */
+#weapon-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.wcard{border:1px solid rgba(143,216,255,.22);background:rgba(143,216,255,.04);padding:12px;cursor:pointer;transition:all .15s;text-align:left;color:var(--txt)}
+.wcard:hover{border-color:rgba(143,216,255,.6)}
+.wcard.sel{border-color:var(--red);background:rgba(255,59,48,.1);box-shadow:0 0 18px rgba(255,59,48,.25)}
+.wcard svg{width:100%;height:44px;display:block;margin-bottom:6px}
+.wcard .wname{font-family:var(--mono);font-size:14px;letter-spacing:.16em;color:#e8f6ff}
+.wcard .wtype{font-family:var(--mono);font-size:9px;letter-spacing:.14em;color:var(--dim);margin:2px 0 8px}
+.wstat{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:8px;letter-spacing:.1em;color:#a9cfe2;margin-top:3px}
+.wstat b{width:74px;font-weight:400}
+.wstat .tr{flex:1;height:4px;background:rgba(10,18,26,.8)}
+.wstat .fl{height:100%;background:var(--cyan)}
+.wcard.sel .wstat .fl{background:var(--red)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg-btn{flex:1;min-width:90px;padding:11px 8px;font-size:11px;letter-spacing:.16em;color:#a9cfe2;background:rgba(143,216,255,.05);border:1px solid rgba(143,216,255,.25);transition:all .15s}
+.seg-btn.active{border-color:var(--red);background:rgba(255,59,48,.16);color:#ffe3e0}
+.sect-label{font-family:var(--mono);font-size:10px;letter-spacing:.3em;color:var(--dim);margin:18px 0 8px}
+/* settings */
+.set-row{display:grid;grid-template-columns:1fr 150px 44px;align-items:center;gap:10px;margin:9px 0;font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:#a9cfe2}
+.set-row input[type=range]{width:100%;accent-color:var(--red);height:22px}
+.set-row .val{text-align:right;color:#e8f6ff}
+.tgl-row{display:flex;align-items:center;justify-content:space-between;margin:8px 0;font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:#a9cfe2}
+.tgl-row input{width:20px;height:20px;accent-color:var(--red)}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}
+@media(max-width:640px){.two-col{grid-template-columns:1fr}.set-row{grid-template-columns:1fr 110px 40px}}
+/* controls / about */
+.ctrl-table{width:100%;font-family:var(--mono);font-size:11px;border-collapse:collapse}
+.ctrl-table td{padding:5px 6px;border-bottom:1px solid rgba(143,216,255,.1);color:#a9cfe2;letter-spacing:.06em}
+.ctrl-table td:first-child{color:#e8f6ff;width:44%}
+.about-list{font-family:var(--mono);font-size:11px;line-height:2;color:#a9cfe2;letter-spacing:.06em;list-style:none}
+.about-list li::before{content:"▸ ";color:var(--red)}
+/* dead stats */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:16px 0}
+.stat-cell{border:1px solid rgba(143,216,255,.18);background:rgba(143,216,255,.04);padding:12px;text-align:center}
+.stat-cell .sv{font-family:var(--mono);font-size:24px;color:#e8f6ff}
+.stat-cell .sl{font-family:var(--mono);font-size:9px;letter-spacing:.2em;color:var(--dim);margin-top:4px}
+#d-record{display:none;font-family:var(--mono);font-size:12px;letter-spacing:.3em;color:#ffd166;text-shadow:0 0 14px rgba(255,209,102,.6);margin-bottom:6px;animation:recBlink 1s steps(2) infinite}
+#d-record.on{display:block}
+/* loading */
+#screen-loading{background:#04060a}
+.load-box{text-align:center;font-family:var(--mono)}
+.load-logo{font-size:clamp(30px,7vw,54px);letter-spacing:.14em;color:#e8f6ff;text-shadow:0 0 26px rgba(143,216,255,.4)}
+.load-logo em{color:var(--red);font-style:normal}
+#load-track{width:min(300px,70vw);height:3px;background:rgba(143,216,255,.12);margin:26px auto 12px}
+#load-bar{height:100%;width:0%;background:var(--red);box-shadow:0 0 12px var(--red);transition:width .25s}
+#load-step{font-size:10px;letter-spacing:.3em;color:var(--dim)}
+#load-tip{font-size:11px;letter-spacing:.1em;color:#a9cfe2;margin-top:26px;max-width:420px;line-height:1.7}
+/* fatal / orient */
+#fatal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(2,4,7,.94);font-family:var(--mono);color:#ff8880;padding:30px;text-align:center;font-size:13px;line-height:1.8;white-space:pre-wrap}
+#orient{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(2,4,7,.96);font-family:var(--mono);color:var(--txt);font-size:14px;letter-spacing:.24em;text-align:center;line-height:2.2}
+#orient .ph{font-size:44px;display:inline-block;animation:rotPh 1.6s ease-in-out infinite}
+@keyframes rotPh{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
+@media(orientation:portrait) and (pointer:coarse){body.playing #orient{display:flex}}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="scanlines"></div>
+  <div id="css-grain"></div>
+  <div id="dmg-vignette"></div>
+  <div id="lowhp-vignette"></div>
+  <div class="osd osd-tl"><span id="rec-dot">●</span> REC <span class="osd-dim">| ОТРЯД-7</span><div class="osd-sub osd-dim">СЕКТОР 12 // ПРОМЗОНА</div></div>
+  <div class="osd osd-tr"><span id="osd-batt">▮▮▮▯ 87%</span><div id="osd-time" class="osd-sub">2026-01-01 00:00:00</div><div class="osd-sub osd-dim">CAM-07 • 1080P • WIDE</div></div>
+  <div id="wave-hud">ВОЛНА <span id="wave-num">1</span> <span class="osd-dim">//</span> ЦЕЛЕЙ: <span id="wave-left">0</span></div>
+  <div id="score-hud">СЧЁТ <span id="score-val">0</span></div>
+  <div id="killfeed"></div>
+  <div id="crosshair"><i class="ch-t"></i><i class="ch-b"></i><i class="ch-l"></i><i class="ch-r"></i><b class="ch-dot"></b></div>
+  <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+  <div id="dmg-ring"><svg viewBox="0 0 300 300"><path d="M 99.3 41.2 A 120 120 0 0 1 200.7 41.2" fill="none" stroke="#ff3b30" stroke-width="6" stroke-linecap="round" opacity=".9"/></svg></div>
+  <div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
+  <div id="toast"></div>
+  <div id="hud-bl">
+    <div class="bar-row"><span class="bar-label">HP</span><div class="bar"><div id="hp-bar" class="bar-fill"></div></div><span id="hp-num" class="bar-num">100</span></div>
+    <div class="bar-row"><span class="bar-label">БРОНЯ</span><div class="bar"><div id="armor-bar" class="bar-fill"></div></div><span id="armor-num" class="bar-num">50</span></div>
+    <div class="bar-row" id="stam-row"><span class="bar-label">БЕГ</span><div class="bar"><div id="stam-bar" class="bar-fill"></div></div><span class="bar-num"></span></div>
+  </div>
+  <div id="hud-br">
+    <div id="weapon-name">АК-74М</div>
+    <div id="ammo"><span id="ammo-mag">30</span><span class="ammo-sep">/</span><span id="ammo-res">120</span></div>
+    <div id="fire-mode">АВТО • 5.45×39</div>
+    <div id="nade-row">✦ ГРАНАТЫ: <span id="nade-count">3</span> &nbsp; <span id="flash-state">ФОНАРЬ ВЫКЛ</span></div>
+  </div>
+  <canvas id="minimap" width="140" height="140"></canvas>
+  <div id="hint-bar"></div>
+</div>
+
+<div id="touch-ui" class="hidden">
+  <div id="joy-zone"><div id="joy-base"><div id="joy-knob"></div></div></div>
+  <div id="look-zone"></div>
+  <button class="tbtn" id="btn-fire">ОГОНЬ</button>
+  <button class="tbtn" id="btn-ads">ПРИЦЕЛ</button>
+  <button class="tbtn" id="btn-reload">ПЕРЕЗАР.</button>
+  <button class="tbtn" id="btn-jump">ПРЫЖОК</button>
+  <button class="tbtn" id="btn-nade">ГРАНАТА</button>
+  <button class="tbtn" id="btn-weap">ОРУЖИЕ</button>
+  <button class="tbtn" id="btn-crouch">ПРИСЕСТЬ</button>
+  <button class="tbtn" id="btn-flash">ФОНАРЬ</button>
+  <button class="tbtn" id="btn-pause">❚❚</button>
+</div>
+
+<div id="menu-root">
+  <div id="screen-loading" class="screen">
+    <div class="load-box">
+      <div class="load-logo">BODY<em>CAM</em></div>
+      <div id="load-track"><div id="load-bar"></div></div>
+      <div id="load-step">ИНИЦИАЛИЗАЦИЯ…</div>
+      <div id="load-tip">Совет: стрельба в приседе и с прицеливанием заметно точнее. Хедшоты наносят ×2.2 урона.</div>
+    </div>
+  </div>
+
+  <div id="screen-main" class="screen hidden">
+    <div class="menu-panel">
+      <div class="title-glitch" data-text="BODYCAM">BODYCAM</div>
+      <div class="subtitle">ПРОТОКОЛ // ЗАЧИСТКА</div>
+      <div class="chips"><span>v1.0</span><span id="best-chip">РЕКОРД: 0</span><span>ANDROID • WEB</span><span>BODYCAM FX</span></div>
+      <div class="menu-btns">
+        <button class="mbtn primary" id="m-play">▶ НАЧАТЬ ОПЕРАЦИЮ</button>
+        <button class="mbtn" id="m-settings">НАСТРОЙКИ</button>
+        <button class="mbtn" id="m-controls">УПРАВЛЕНИЕ</button>
+        <button class="mbtn" id="m-about">ОБ ИГРЕ</button>
+      </div>
+      <div class="menu-foot">ИИ ПРОТИВНИКОВ • СИНТЕЗИРОВАННЫЙ 3D-ЗВУК • FISHEYE / GRAIN / REC • 4 ОРУЖИЯ • ГРАНАТЫ • ВОЛНЫ</div>
+    </div>
+  </div>
+
+  <div id="screen-loadout" class="screen hidden">
+    <div class="menu-panel">
+      <div class="panel-title">ВЫБОР <em>СНАРЯЖЕНИЯ</em></div>
+      <div id="weapon-grid"></div>
+      <div class="sect-label">СЛОЖНОСТЬ ОПЕРАЦИИ</div>
+      <div class="seg" id="seg-diff">
+        <button class="seg-btn" data-d="easy">ЛЁГКО</button>
+        <button class="seg-btn active" data-d="norm">НОРМА</button>
+        <button class="seg-btn" data-d="hard">ХАРД</button>
+      </div>
+      <div class="sect-label" style="color:#6d8296">Остальное оружие доступно в бою — клавиши 1–4 / кнопка «ОРУЖИЕ»</div>
+      <div class="back-row">
+        <button class="mbtn" id="lo-back">◀ НАЗАД</button>
+        <button class="mbtn primary" id="lo-start">ВЫСАДКА ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-settings" class="screen hidden">
+    <div class="menu-panel">
+      <div class="panel-title">НАСТРОЙ<em>КИ</em></div>
+      <div class="sect-label">ГРАФИКА</div>
+      <div class="seg" id="seg-quality">
+        <button class="seg-btn active" data-q="auto">АВТО</button>
+        <button class="seg-btn" data-q="low">НИЗКО</button>
+        <button class="seg-btn" data-q="med">СРЕДНЕ</button>
+        <button class="seg-btn" data-q="high">ВЫСОКО</button>
+      </div>
+      <div class="two-col" style="margin-top:14px">
+        <div>
+          <div class="tgl-row"><span>ЭФФЕКТ «РЫБИЙ ГЛАЗ»</span><input type="checkbox" id="t-fisheye" checked></div>
+          <div class="tgl-row"><span>ПЛЁНОЧНОЕ ЗЕРНО</span><input type="checkbox" id="t-grain" checked></div>
+          <div class="tgl-row"><span>ТРЯСКА КАМЕРЫ</span><input type="checkbox" id="t-shake" checked></div>
+          <div class="tgl-row"><span>ВИБРАЦИЯ (ТЕЛЕФОН)</span><input type="checkbox" id="t-vibrate" checked></div>
+        </div>
+        <div>
+          <div class="tgl-row"><span>МИНИ-КАРТА</span><input type="checkbox" id="t-minimap" checked></div>
+          <div class="tgl-row"><span>АВТООГОНЬ ПО ЦЕЛИ (СЕНСОР)</span><input type="checkbox" id="t-autofire"></div>
+          <div class="tgl-row"><span>ИНВЕРСИЯ ОСИ Y</span><input type="checkbox" id="t-inverty"></div>
+          <div class="tgl-row"><span>СЕНСОРНЫЕ КНОПКИ</span><input type="checkbox" id="t-touch"></div>
+        </div>
+      </div>
+      <div class="sect-label">УПРАВЛЕНИЕ И ЗВУК</div>
+      <div class="set-row"><span>ЧУВСТВИТЕЛЬНОСТЬ</span><input type="range" id="set-sens" min="0.2" max="3" step="0.05" value="1"><span class="val" id="v-sens">1.00</span></div>
+      <div class="set-row"><span>ПОЛЕ ЗРЕНИЯ (FOV)</span><input type="range" id="set-fov" min="70" max="110" step="1" value="95"><span class="val" id="v-fov">95</span></div>
+      <div class="set-row"><span>ОБЩАЯ ГРОМКОСТЬ</span><input type="range" id="set-vol-master" min="0" max="1" step="0.05" value="0.8"><span class="val" id="v-vol-master">80%</span></div>
+      <div class="set-row"><span>ЭФФЕКТЫ / ВЫСТРЕЛЫ</span><input type="range" id="set-vol-sfx" min="0" max="1" step="0.05" value="0.9"><span class="val" id="v-vol-sfx">90%</span></div>
+      <div class="set-row"><span>ЭМБИЕНТ / АТМОСФЕРА</span><input type="range" id="set-vol-amb" min="0" max="1" step="0.05" value="0.6"><span class="val" id="v-vol-amb">60%</span></div>
+      <div class="back-row"><button class="mbtn" id="set-back">◀ НАЗАД</button></div>
+    </div>
+  </div>
+
+  <div id="screen-controls" class="screen hidden">
+    <div class="menu-panel">
+      <div class="panel-title">УПРАВ<em>ЛЕНИЕ</em></div>
+      <div class="two-col">
+        <div>
+          <div class="sect-label">КЛАВИАТУРА + МЫШЬ</div>
+          <table class="ctrl-table">
+            <tr><td>W A S D</td><td>движение</td></tr>
+            <tr><td>МЫШЬ</td><td>обзор</td></tr>
+            <tr><td>ЛКМ</td><td>огонь</td></tr>
+            <tr><td>ПКМ</td><td>прицеливание</td></tr>
+            <tr><td>SHIFT</td><td>спринт</td></tr>
+            <tr><td>C</td><td>присесть</td></tr>
+            <tr><td>ПРОБЕЛ</td><td>прыжок</td></tr>
+            <tr><td>R</td><td>перезарядка</td></tr>
+            <tr><td>1–4 / КОЛЕСО</td><td>смена оружия</td></tr>
+            <tr><td>G</td><td>граната</td></tr>
+            <tr><td>F</td><td>фонарик</td></tr>
+            <tr><td>M</td><td>мини-карта</td></tr>
+            <tr><td>ESC</td><td>пауза</td></tr>
+          </table>
+        </div>
+        <div>
+          <div class="sect-label">СЕНСОРНЫЙ ЭКРАН</div>
+          <table class="ctrl-table">
+            <tr><td>ЛЕВЫЙ ДЖОЙСТИК</td><td>движение (до упора — бег)</td></tr>
+            <tr><td>ПРАВАЯ ПОЛОВИНА</td><td>обзор</td></tr>
+            <tr><td>ОГОНЬ</td><td>удерживать — стрельба</td></tr>
+            <tr><td>ПРИЦЕЛ</td><td>вкл/выкл прицеливание</td></tr>
+            <tr><td>ПЕРЕЗАР.</td><td>перезарядка</td></tr>
+            <tr><td>ПРЫЖОК / ПРИСЕСТЬ</td><td>манёвры</td></tr>
+            <tr><td>ГРАНАТА / ОРУЖИЕ</td><td>граната / смена ствола</td></tr>
+            <tr><td>ФОНАРЬ</td><td>тактический свет</td></tr>
+            <tr><td>❚❚</td><td>пауза</td></tr>
+          </table>
+          <div class="sect-label">СОВЕТЫ</div>
+          <table class="ctrl-table">
+            <tr><td>ХЕДШОТ</td><td>×2.2 урона</td></tr>
+            <tr><td>ПРИСЕД + ПРИЦЕЛ</td><td>минимальный разброс</td></tr>
+            <tr><td>ГРАНАТА</td><td>выкуривает из-за укрытий</td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="back-row"><button class="mbtn" id="ctrl-back">◀ НАЗАД</button></div>
+    </div>
+  </div>
+
+  <div id="screen-about" class="screen hidden">
+    <div class="menu-panel">
+      <div class="panel-title">ОБ <em>ИГРЕ</em></div>
+      <ul class="about-list">
+        <li>BODYCAM-эффекты: fisheye-объектив, зерно, хроматические аберрации, REC-оверлей, тряска и инерция камеры</li>
+        <li>Умные боты: патрули, слух, зрение с проверкой укрытий, стрейф, отступление в укрытие, поиск по последнему шуму</li>
+        <li>3 типа противников: рейдер, штурмовик, джаггернаут — волны с растущей сложностью</li>
+        <li>4 ствола: АК-74М, МП-5, Сайга-12, Глок-17 — прицеливание, отдача, перезарядка, гильзы, трассеры</li>
+        <li>Гранаты, фонарик, спринт, присед, прыжки, аптечки и боеприпасы с убитых</li>
+        <li>Полностью синтезированный 3D-звук: выстрелы, эхо, шаги, ветер, сердцебиение</li>
+        <li>Авто-качество: динамическое разрешение под FPS вашего телефона</li>
+        <li>Сборка APK: GitHub Actions → Capacitor → готовый артефакт</li>
+      </ul>
+      <div class="menu-foot">THREE.JS • WEBAUDIO • CAPACITOR 6 • СДЕЛАНО ДЛЯ GITHUB ACTIONS</div>
+      <div class="back-row"><button class="mbtn" id="about-back">◀ НАЗАД</button></div>
+    </div>
+  </div>
+
+  <div id="screen-pause" class="screen hidden">
+    <div class="menu-panel" style="width:min(420px,94vw)">
+      <div class="panel-title">ПАУ<em>ЗА</em></div>
+      <div class="menu-btns">
+        <button class="mbtn primary" id="p-resume">▶ ПРОДОЛЖИТЬ</button>
+        <button class="mbtn" id="p-settings">НАСТРОЙКИ</button>
+        <button class="mbtn" id="p-restart">ЗАНОВО</button>
+        <button class="mbtn" id="p-menu">ВЫЙТИ В МЕНЮ</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-dead" class="screen hidden">
+    <div class="menu-panel" style="width:min(560px,94vw)">
+      <div class="panel-title" style="color:#ff8880">ОПЕРАЦИЯ <em>ПРОВАЛЕНА</em></div>
+      <div id="d-record">★ НОВЫЙ РЕКОРД ★</div>
+      <div class="stats-grid">
+        <div class="stat-cell"><div class="sv" id="st-score">0</div><div class="sl">СЧЁТ</div></div>
+        <div class="stat-cell"><div class="sv" id="st-best">0</div><div class="sl">РЕКОРД</div></div>
+        <div class="stat-cell"><div class="sv" id="st-wave">1</div><div class="sl">ВОЛНА</div></div>
+        <div class="stat-cell"><div class="sv" id="st-kills">0</div><div class="sl">УБИЙСТВА</div></div>
+        <div class="stat-cell"><div class="sv" id="st-hs">0</div><div class="sl">В ГОЛОВУ</div></div>
+        <div class="stat-cell"><div class="sv" id="st-acc">0%</div><div class="sl">ТОЧНОСТЬ</div></div>
+        <div class="stat-cell"><div class="sv" id="st-time">0:00</div><div class="sl">ВРЕМЯ</div></div>
+      </div>
+      <div class="back-row">
+        <button class="mbtn primary" id="d-restart">↻ ЗАНОВО</button>
+        <button class="mbtn" id="d-menu">В МЕНЮ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="orient"><div><span class="ph">📱</span><br>ПОВЕРНИ ТЕЛЕФОН<br>ГОРИЗОНТАЛЬНО</div></div>
+<div id="fatal" class="hidden"></div>
+<noscript><div style="position:fixed;inset:0;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-family:monospace">Нужен JavaScript</div></noscript>
+<script>/*@@THREE_JS@@*/</script>
+<script>/*@@GAME_JS@@*/</script>
+</body>
+</html>
