@@ -33,7 +33,8 @@ jobs:
           java-version: 17
 
       - name: Android SDK
-        uses: android-actions/setup-android@v3
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
 
       - name: Установить platform 34 + build-tools
         run: sdkmanager "platforms;android-34" "build-tools;34.0.0" > /dev/null
